@@ -1,0 +1,224 @@
+{
+  "name": "Agente de atención con IA (demo)",
+  "nodes": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Mensaje entrante",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b2000000-0000-4000-8000-000000000001",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demo-agente",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "notes": "POST {\"mensaje\": \"...\", \"sesion\": \"cliente-1\"}"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Agente de atención",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.mensaje }}",
+        "options": {
+          "systemMessage": "=Eres el asistente de atención al cliente de Casa Brío, una tienda ficticia de café. Hoy es {{ $now.setLocale('es').toFormat('cccc d \\'de\\' LLLL \\'de\\' yyyy') }}.\n\nReglas:\n- No inventes estados de pedidos, precios ni cantidades: usa siempre las herramientas.\n- Si una herramienta devuelve un error, explícaselo al cliente tal cual y no supongas nada.\n- Responde en español, con un tono cercano y en dos frases como mucho.",
+          "maxIterations": 10
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Modelo de chat",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        60,
+        260
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-opus-5-5"
+        },
+        "options": {}
+      },
+      "notes": "Sin credencial en el JSON: crea una credencial de Anthropic y asígnala aquí."
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Memoria de ventana",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        260
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Mensaje entrante').item.json.body.sesion }}",
+        "contextWindowLength": 20
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "consultar_pedido",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        430,
+        260
+      ],
+      "parameters": {
+        "name": "consultar_pedido",
+        "description": "Consulta un pedido de la tienda: devuelve su estado, el importe y los productos. Úsala cuando el cliente pregunte por un pedido concreto. El identificador tiene la forma P seguida de cuatro cifras (por ejemplo P1002); si el cliente no lo da, pídeselo antes de llamarla.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REEMPLAZAR_ID_SUBWORKFLOW"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "pedido_id": "={{ $fromAI('pedido_id', 'Identificador del pedido con la forma P y cuatro cifras, por ejemplo P1002', 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "pedido_id",
+              "displayName": "pedido_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "consultar_stock",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        620,
+        260
+      ],
+      "parameters": {
+        "toolDescription": "Consulta el precio y las unidades en stock de un producto del catálogo. Úsala cuando el cliente pregunte si hay existencias o cuánto cuesta algo. Si el producto no existe, devuelve un campo error.",
+        "method": "GET",
+        "url": "http://host.docker.internal:8099/stock",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "producto",
+              "value": "={{ $fromAI('producto', 'Nombre del producto tal como lo escribe el cliente, por ejemplo Cafetera Brío 12', 'string') }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 175,
+        "content": "## Agente de atención con memoria y dos herramientas\nDatos inventados (tienda ficticia Casa Brío).\n\n1. Importa antes `subworkflow-consultar-pedido.json` y `flujo-de-error.json`.\n2. Sustituye las marcas `REEMPLAZAR_ID_...` por sus ID.\n3. Asigna tu credencial de Anthropic al nodo **Modelo de chat**.\n4. Arranca el servidor simulado: `node mock/servidor.ts`."
+      }
+    }
+  ],
+  "connections": {
+    "Mensaje entrante": {
+      "main": [
+        [
+          {
+            "node": "Agente de atención",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo de chat": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente de atención",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria de ventana": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente de atención",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_pedido": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente de atención",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_stock": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente de atención",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REEMPLAZAR_ID_FLUJO_DE_ERROR",
+    "executionTimeout": 120
+  }
+}

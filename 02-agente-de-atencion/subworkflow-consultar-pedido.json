@@ -1,0 +1,56 @@
+{
+  "name": "Consultar pedido (sub-workflow)",
+  "nodes": [
+    {
+      "id": "c3000000-0000-4000-8000-000000000001",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "pedido_id",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000002",
+      "name": "Buscar pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: tabla de pedidos inventados dentro del propio flujo, sin hoja ni base de datos.\nconst pedidos = {\n  P1001: { estado: 'entregado', importe_eur: 89.0, lineas: [{ producto: 'Cafetera Brío 12', unidades: 1 }] },\n  P1002: { estado: 'enviado', importe_eur: 34.5, lineas: [{ producto: 'Molinillo Brío', unidades: 1 }] },\n  P1003: { estado: 'en preparación', importe_eur: 249.0, lineas: [{ producto: 'Robot aspirador Rodo', unidades: 1 }] },\n  P1004: { estado: 'enviado', importe_eur: 126.0, lineas: [{ producto: 'Cafetera Brío 12', unidades: 1 }, { producto: 'Molinillo Brío', unidades: 1 }] },\n};\nconst id = String($json.pedido_id || '').trim().toUpperCase();\nif (!pedidos[id]) {\n  return { json: { error: `no existe el pedido ${id}` } };\n}\nreturn { json: { pedido_id: id, ...pedidos[id] } };"
+      }
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Buscar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
